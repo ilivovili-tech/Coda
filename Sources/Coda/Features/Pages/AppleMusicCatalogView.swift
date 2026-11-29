@@ -446,48 +446,203 @@ struct AppleMusicCatalogView: View {
 private struct AppleMusicAlbumDetailView: View {
     let album: Album
 
+    @State private var tracks: [Track] = []
+    @State private var isLoadingTracks = false
+    @State private var errorMessage: String?
+    @State private var isPlayingAlbum = false
+
+    private let player = ApplicationMusicPlayer.shared
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                if let artwork = album.artwork {
-                    ArtworkImage(artwork, width: 240, height: 240)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .shadow(radius: 12, y: 5)
-                }
-                Text(album.title)
-                    .font(.title2.weight(.bold))
-                    .multilineTextAlignment(.center)
-                Text(album.artistName)
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-                if let date = album.releaseDate {
-                    Label(date.formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")
+        List {
+            Section {
+                VStack(spacing: 12) {
+                    if let artwork = album.artwork {
+                        ArtworkImage(artwork, width: 220, height: 220)
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .shadow(radius: 10, y: 4)
+                    }
+                    Text(album.title)
+                        .font(.title2.weight(.bold))
+                        .multilineTextAlignment(.center)
+                    Text(album.artistName)
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+                    if let date = album.releaseDate {
+                        Label(date.formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Label("\(album.trackCount) 首曲目", systemImage: "music.note.list")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                }
-                Label("\(album.trackCount) 首歌曲", systemImage: "music.note.list")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                if !album.genreNames.isEmpty {
-                    Text(album.genreNames.joined(separator: " · "))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                if let url = album.url {
-                    Link(destination: url) {
-                        Label("在 Apple Music 中打开", systemImage: "apple.logo")
+                    if !album.genreNames.isEmpty {
+                        Text(album.genreNames.joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button {
+                        Task { await playAllTracks() }
+                    } label: {
+                        Label(isPlayingAlbum ? "正在播放专辑" : "播放整张专辑", systemImage: "play.fill")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+                            .padding(.vertical, 12)
+                            .background(.tint, in: RoundedRectangle(cornerRadius: 12))
+                            .foregroundStyle(.white)
+                    }
+                    .disabled(tracks.isEmpty || isLoadingTracks)
+                    if let url = album.url {
+                        Link(destination: url) {
+                            Label("在 Apple Music 中打开", systemImage: "apple.logo")
+                                .font(.subheadline.weight(.medium))
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .listRowBackground(Color.clear)
+            }
+
+            Section("专辑曲目") {
+                if isLoadingTracks {
+                    ProgressView("正在加载曲目…")
+                        .frame(maxWidth: .infinity)
+                } else if tracks.isEmpty {
+                    Text("暂时无法获取专辑曲目。")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(tracks, id: \.id) { track in
+                        trackRow(track)
                     }
                 }
             }
-            .padding(24)
-            .frame(maxWidth: .infinity)
         }
+        .listStyle(.insetGrouped)
         .navigationTitle("专辑详情")
         .navigationBarTitleDisplayMode(.inline)
+        .task { await loadTracks() }
+        .alert("Apple Music", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("好", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private func trackRow(_ track: Track) -> some View {
+        switch track {
+        case .song(let song):
+            Button {
+                Task { await play(song) }
+            } label: {
+                HStack(spacing: 12) {
+                    Text(song.trackNumber.map(String.init) ?? "—")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, alignment: .trailing)
+                    if let artwork = song.artwork {
+                        ArtworkImage(artwork, width: 42, height: 42)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(song.title)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(song.artistName)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    if let duration = song.duration {
+                        Text(timeLabel(duration))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Image(systemName: "play.circle")
+                        .foregroundStyle(.tint)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("播放：\(song.title)，\(song.artistName)")
+        case .musicVideo(let video):
+            HStack {
+                Image(systemName: "music.video")
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading) {
+                    Text(video.title)
+                    Text("音乐视频")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if let url = video.url {
+                    Link(destination: url) {
+                        Image(systemName: "arrow.up.right.square")
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func loadTracks() async {
+        guard tracks.isEmpty else { return }
+        isLoadingTracks = true
+        defer { isLoadingTracks = false }
+
+        do {
+            let detailedAlbum = try await album.with(.tracks, preferredSource: .catalog)
+            tracks = detailedAlbum.tracks.map { Array($0) } ?? []
+        } catch {
+            errorMessage = "加载专辑曲目失败：\(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func playAllTracks() async {
+        let songs = tracks.compactMap { track -> Song? in
+            if case .song(let song) = track { return song }
+            return nil
+        }
+        guard let firstSong = songs.first else {
+            errorMessage = "这张专辑暂时没有可播放的歌曲。"
+            return
+        }
+        await play(firstSong, queue: songs)
+    }
+
+    @MainActor
+    private func play(_ song: Song, queue: [Song]? = nil) async {
+        do {
+            let subscription = try await MusicSubscription.current
+            guard subscription.canPlayCatalogContent else {
+                errorMessage = "当前 Apple Music 账户没有曲库播放权限，请检查订阅状态。"
+                return
+            }
+            let albumSongs = queue ?? tracks.compactMap { track -> Song? in
+                if case .song(let item) = track { return item }
+                return nil
+            }
+            let playQueue = albumSongs.isEmpty ? [song] : albumSongs
+            player.queue = ApplicationMusicPlayer.Queue(for: playQueue, startingAt: song)
+            try await player.play()
+            isPlayingAlbum = true
+        } catch {
+            errorMessage = "播放失败：\(error.localizedDescription)"
+            isPlayingAlbum = false
+        }
+    }
+
+    private func timeLabel(_ time: TimeInterval) -> String {
+        guard time.isFinite, time >= 0 else { return "0:00" }
+        let seconds = Int(time)
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 }
 
