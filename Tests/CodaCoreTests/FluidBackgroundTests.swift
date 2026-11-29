@@ -237,7 +237,11 @@ import Testing
         #expect(brightness(dark) > brightness(moved) * 0.65)
         #expect(brightness(contrast) < brightness(dark))
         // The shader must use the supplied cover, including its spatial colors.
-        #expect(Set(stride(from: 0, to: start.count, by: 4).map { start[$0 + 2] }).count > 50)
+        let blueChannelValues: [UInt8] = stride(from: 0, to: start.count, by: 4).map { index in
+            start[index + 2]
+        }
+        let uniqueBlueChannelValues = Set(blueChannelValues)
+        #expect(uniqueBlueChannelValues.count > 50)
         ctx.setFillColor(CGColor(red: 0.08, green: 0.20, blue: 0.85, alpha: 1))
         ctx.fill(CGRect(x: 0, y: 0, width: 128, height: 128))
         let blueImage = try #require(ctx.makeImage())
