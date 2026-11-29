@@ -274,7 +274,8 @@ struct AppleMusicCatalogView: View {
                         HStack {
                             Text(timeLabel(player.playbackTime))
                             Spacer()
-                            Text("-" + timeLabel(max(duration - (player.playbackTime.isFinite ? player.playbackTime : 0), 0)))
+                            let remaining = max(duration - (player.playbackTime.isFinite ? player.playbackTime : 0), 0)
+                            Text("-" + timeLabel(remaining))
                         }
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -284,42 +285,41 @@ struct AppleMusicCatalogView: View {
             }
 
             HStack(spacing: 12) {
-            if let artwork = song.artwork {
-                ArtworkImage(artwork, width: 44, height: 44)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-            }
+                if let artwork = song.artwork {
+                    ArtworkImage(artwork, width: 44, height: 44)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(song.title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Text(song.artistName)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(song.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    Text(song.artistName)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
 
-            Spacer()
+                Spacer()
 
-            Button {
-                Task { await togglePlayback() }
-            } label: {
-                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.title2)
-                    .frame(width: 40, height: 44)
-            }
-            .accessibilityLabel(isPlaying ? "暂停" : "继续播放")
+                Button {
+                    Task { await togglePlayback() }
+                } label: {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.title2)
+                        .frame(width: 40, height: 44)
+                }
+                .accessibilityLabel(isPlaying ? "暂停" : "继续播放")
 
-            Button {
-                Task { await skipNext() }
-            } label: {
-                Image(systemName: "forward.end.fill")
-                    .font(.title3)
-                    .frame(width: 36, height: 44)
-            }
-            .disabled(songs.count < 2)
-            .accessibilityLabel("下一首")
-        }
+                Button {
+                    Task { await skipNext() }
+                } label: {
+                    Image(systemName: "forward.end.fill")
+                        .font(.title3)
+                        .frame(width: 36, height: 44)
+                }
+                .disabled(songs.count < 2)
+                .accessibilityLabel("下一首")
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
