@@ -23,22 +23,14 @@ struct AppleMusicCatalogView: View {
             VStack(spacing: 0) {
                 searchBar
                 if !isAuthorized {
-                    ContentUnavailableView(
-                        "需要 Apple Music 授权",
-                        systemImage: "apple.logo",
-                        description: Text("请先在 Coda 的账号管理中连接 Apple Music。")
-                    )
+                    emptyState(title: "需要 Apple Music 授权", symbol: "apple.logo", detail: "请先在 Coda 的账号管理中连接 Apple Music。")
                 } else {
                     subscriptionNotice
                     if isSearching {
                         ProgressView("正在搜索 Apple Music…")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if songs.isEmpty {
-                        ContentUnavailableView(
-                            "搜索 Apple Music",
-                            systemImage: "magnifyingglass",
-                            description: Text("输入歌曲名、歌手名或专辑名开始搜索。")
-                        )
+                        emptyState(title: "搜索 Apple Music", symbol: "magnifyingglass", detail: "输入歌曲名、歌手名或专辑名开始搜索。")
                     } else {
                         List(songs, id: \.id) { song in
                             songRow(song)
@@ -53,7 +45,7 @@ struct AppleMusicCatalogView: View {
             .navigationTitle("Apple Music")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("完成") { dismiss() }
                 }
             }
@@ -74,7 +66,7 @@ struct AppleMusicCatalogView: View {
         }
     }
 
-    private var searchBar: some View {
+    private func emptyState(title: String, symbol: String, detail: String) -> some View {\n        VStack(spacing: 12) {\n            Image(systemName: symbol).font(.system(size: 38)).foregroundStyle(.secondary)\n            Text(title).font(.headline)\n            Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)\n        }\n        .frame(maxWidth: .infinity, maxHeight: .infinity)\n        .padding(28)\n    }\n\n    private var searchBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("搜索歌曲、歌手或专辑", text: $searchText)
@@ -179,7 +171,7 @@ struct AppleMusicCatalogView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .background(.bar)
+        .background(.ultraThinMaterial)
     }
 
     private func refreshAccess() async {
@@ -214,7 +206,7 @@ struct AppleMusicCatalogView: View {
         } catch is CancellationError {
             return
         } catch {
-            message = "搜索失败：\\(error.localizedDescription)"
+            message = "搜索失败：\(error.localizedDescription)"
         }
     }
 
@@ -234,7 +226,7 @@ struct AppleMusicCatalogView: View {
             selectedSong = song
             isPlaying = true
         } catch {
-            message = "播放失败：\\(error.localizedDescription)"
+            message = "播放失败：\(error.localizedDescription)"
             isPlaying = false
         }
     }
@@ -249,7 +241,7 @@ struct AppleMusicCatalogView: View {
                 isPlaying = true
             }
         } catch {
-            message = "播放控制失败：\\(error.localizedDescription)"
+            message = "播放控制失败：\(error.localizedDescription)"
         }
     }
 
@@ -258,7 +250,7 @@ struct AppleMusicCatalogView: View {
             try await player.skipToNextEntry()
             isPlaying = true
         } catch {
-            message = "暂时无法切换下一首：\\(error.localizedDescription)"
+            message = "暂时无法切换下一首：\(error.localizedDescription)"
         }
     }
 }
