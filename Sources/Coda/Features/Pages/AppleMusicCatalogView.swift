@@ -540,7 +540,7 @@ private struct AppleMusicAlbumDetailView: View {
                 Task { await play(song) }
             } label: {
                 HStack(spacing: 12) {
-                    Text(song.trackNumber.map(String.init) ?? "—")
+                    Text(song.trackNumber.map { String($0) } ?? "—")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .frame(width: 26, alignment: .trailing)
