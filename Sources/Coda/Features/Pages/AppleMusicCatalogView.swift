@@ -649,36 +649,167 @@ private struct AppleMusicAlbumDetailView: View {
 private struct AppleMusicArtistDetailView: View {
     let artist: Artist
 
+    @State private var topSongs: [Song] = []
+    @State private var albums: [Album] = []
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+
+    private let player = ApplicationMusicPlayer.shared
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                if let artwork = artist.artwork {
-                    ArtworkImage(artwork, width: 220, height: 220)
-                        .clipShape(Circle())
-                        .shadow(radius: 12, y: 5)
+        List {
+            Section {
+                VStack(spacing: 12) {
+                    if let artwork = artist.artwork {
+                        ArtworkImage(artwork, width: 190, height: 190)
+                            .clipShape(Circle())
+                            .shadow(radius: 10, y: 4)
+                    }
+                    Text(artist.name)
+                        .font(.title2.weight(.bold))
+                        .multilineTextAlignment(.center)
+                    if let genres = artist.genreNames, !genres.isEmpty {
+                        Text(genres.joined(separator: " · "))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let url = artist.url {
+                        Link(destination: url) {
+                            Label("在 Apple Music 中打开", systemImage: "apple.logo")
+                                .font(.subheadline.weight(.medium))
+                        }
+                    }
                 }
-                Text(artist.name)
-                    .font(.title2.weight(.bold))
-                    .multilineTextAlignment(.center)
-                if let genres = artist.genreNames, !genres.isEmpty {
-                    Text(genres.joined(separator: " · "))
-                        .font(.subheadline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .listRowBackground(Color.clear)
+            }
+
+            Section {
+                if isLoading {
+                    ProgressView("正在加载艺人内容…")
+                        .frame(maxWidth: .infinity)
+                } else if topSongs.isEmpty {
+                    Text("暂时没有可显示的热门歌曲。")
                         .foregroundStyle(.secondary)
+                } else {
+                    ForEach(topSongs, id: \.id) { song in
+                        Button {
+                            Task { await play(song) }
+                        } label: {
+                            HStack(spacing: 12) {
+                                if let artwork = song.artwork {
+                                    ArtworkImage(artwork, width: 46, height: 46)
+                                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(song.title)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Text(song.albumTitle ?? song.artistName)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                Image(systemName: "play.circle")
+                                    .foregroundStyle(.tint)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                if let url = artist.url {
-                    Link(destination: url) {
-                        Label("在 Apple Music 中打开", systemImage: "apple.logo")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+            } header: {
+                HStack {
+                    Text("热门歌曲")
+                    Spacer()
+                    if !topSongs.isEmpty {
+                        Button("播放全部") {
+                            Task { await playAllTopSongs() }
+                        }
+                        .font(.caption.weight(.semibold))
                     }
                 }
             }
-            .padding(24)
-            .frame(maxWidth: .infinity)
+
+            Section("专辑") {
+                if isLoading && albums.isEmpty {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                } else if albums.isEmpty {
+                    Text("暂时没有可显示的专辑。")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(albums, id: \.id) { album in
+                        NavigationLink {
+                            AppleMusicAlbumDetailView(album: album)
+                        } label: {
+                            HStack(spacing: 12) {
+                                if let artwork = album.artwork {
+                                    ArtworkImage(artwork, width: 48, height: 48)
+                                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(album.title)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Text("\(album.releaseDate?.formatted(.dateTime.year()) ?? "专辑") · \(album.trackCount) 首曲目")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
+        .listStyle(.insetGrouped)
         .navigationTitle("艺人详情")
         .navigationBarTitleDisplayMode(.inline)
+        .task { await loadArtistContent() }
+        .alert("Apple Music", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("好", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    @MainActor
+    private func loadArtistContent() async {
+        guard topSongs.isEmpty && albums.isEmpty else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let detailedArtist = try await artist.with(.topSongs, .fullAlbums, preferredSource: .catalog)
+            topSongs = detailedArtist.topSongs.map { Array($0) } ?? []
+            albums = detailedArtist.fullAlbums.map { Array($0) } ?? []
+        } catch {
+            errorMessage = "加载艺人内容失败：\(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func playAllTopSongs() async {
+        guard let first = topSongs.first else { return }
+        await play(first)
+    }
+
+    @MainActor
+    private func play(_ song: Song) async {
+        do {
+            let subscription = try await MusicSubscription.current
+            guard subscription.canPlayCatalogContent else {
+                errorMessage = "当前 Apple Music 账户没有曲库播放权限，请检查订阅状态。"
+                return
+            }
+            player.queue = ApplicationMusicPlayer.Queue(for: topSongs.isEmpty ? [song] : topSongs, startingAt: song)
+            try await player.play()
+        } catch {
+            errorMessage = "播放失败：\(error.localizedDescription)"
+        }
     }
 }
