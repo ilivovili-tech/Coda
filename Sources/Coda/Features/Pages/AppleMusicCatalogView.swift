@@ -66,7 +66,17 @@ struct AppleMusicCatalogView: View {
         }
     }
 
-    private func emptyState(title: String, symbol: String, detail: String) -> some View {\n        VStack(spacing: 12) {\n            Image(systemName: symbol).font(.system(size: 38)).foregroundStyle(.secondary)\n            Text(title).font(.headline)\n            Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)\n        }\n        .frame(maxWidth: .infinity, maxHeight: .infinity)\n        .padding(28)\n    }\n\n    private var searchBar: some View {
+    private func emptyState(title: String, symbol: String, detail: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 38)).foregroundStyle(.secondary)
+            Text(title).font(.headline)
+            Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(28)
+    }
+
+    private var searchBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("搜索歌曲、歌手或专辑", text: $searchText)
