@@ -300,7 +300,7 @@ struct AppleMusicCatalogView: View {
             // the Next control has real entries to advance to.
             let selectedIndex = songs.firstIndex(where: { $0.id == song.id }) ?? 0
             let queueSongs = Array(songs.dropFirst(selectedIndex))
-            player.queue = queueSongs.isEmpty ? [song] : queueSongs
+            player.queue = ApplicationMusicPlayer.Queue(for: queueSongs.isEmpty ? [song] : queueSongs, startingAt: song)
             try await player.play()
             selectedSong = song
             isPlaying = true
