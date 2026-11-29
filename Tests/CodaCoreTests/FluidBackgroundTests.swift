@@ -226,10 +226,19 @@ import Testing
         func difference(_ a: [UInt8], _ b: [UInt8]) -> Double {
             Double(zip(a, b).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }) / Double(a.count)
         }
-        func brightness(_ p: [UInt8]) -> Double {
-            stride(from: 0, to: p.count, by: 4).reduce(0.0) {
-                $0 + Double(p[$1]) * 0.114 + Double(p[$1 + 1]) * 0.587 + Double(p[$1 + 2]) * 0.299
-            } / Double(300 * 210)
+        func brightness(_ pixels: [UInt8]) -> Double {
+            var total = 0.0
+            var index = 0
+            while index + 2 < pixels.count {
+                let red = Double(pixels[index])
+                let green = Double(pixels[index + 1])
+                let blue = Double(pixels[index + 2])
+                total += red * 0.114
+                total += green * 0.587
+                total += blue * 0.299
+                index += 4
+            }
+            return total / Double(300 * 210)
         }
         #expect(difference(start, moved) > 5)
         #expect(difference(moved, kick) > 0.5)
