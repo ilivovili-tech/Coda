@@ -7,6 +7,8 @@ struct AppleMusicCatalogView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
     @State private var songs: [Song] = []
+    @State private var albums: [Album] = []
+    @State private var artists: [Artist] = []
     @State private var selectedSong: Song?
     @State private var isSearching = false
     @State private var isAuthorized = MusicAuthorization.currentStatus == .authorized
@@ -33,15 +35,43 @@ struct AppleMusicCatalogView: View {
                     if isSearching {
                         ProgressView("正在搜索 Apple Music…")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else if songs.isEmpty {
+                    } else if songs.isEmpty && albums.isEmpty && artists.isEmpty {
                         emptyState(
                             title: "搜索 Apple Music",
                             symbol: "magnifyingglass",
                             detail: "输入歌曲名、歌手名或专辑名开始搜索。"
                         )
                     } else {
-                        List(songs, id: \.id) { song in
-                            songRow(song)
+                        List {
+                            if !songs.isEmpty {
+                                Section("歌曲 · \(songs.count)") {
+                                    ForEach(songs, id: \.id) { song in
+                                        songRow(song)
+                                    }
+                                }
+                            }
+                            if !albums.isEmpty {
+                                Section("专辑 · \(albums.count)") {
+                                    ForEach(albums, id: \.id) { album in
+                                        NavigationLink {
+                                            AppleMusicAlbumDetailView(album: album)
+                                        } label: {
+                                            albumRow(album)
+                                        }
+                                    }
+                                }
+                            }
+                            if !artists.isEmpty {
+                                Section("艺人 · \(artists.count)") {
+                                    ForEach(artists, id: \.id) { artist in
+                                        NavigationLink {
+                                            AppleMusicArtistDetailView(artist: artist)
+                                        } label: {
+                                            artistRow(artist)
+                                        }
+                                    }
+                                }
+                            }
                         }
                         .listStyle(.plain)
                     }
@@ -106,6 +136,8 @@ struct AppleMusicCatalogView: View {
                     activeSearchID = UUID()
                     searchText = ""
                     songs = []
+                    albums = []
+                    artists = []
                     isSearching = false
                 } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -183,6 +215,44 @@ struct AppleMusicCatalogView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("播放：\(song.title)，\(song.artistName)")
+    }
+
+
+    private func albumRow(_ album: Album) -> some View {
+        HStack(spacing: 12) {
+            if let artwork = album.artwork {
+                ArtworkImage(artwork, width: 54, height: 54)
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+            } else {
+                RoundedRectangle(cornerRadius: 7)
+                    .fill(.quaternary)
+                    .frame(width: 54, height: 54)
+                    .overlay { Image(systemName: "square.stack").foregroundStyle(.secondary) }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(album.title).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                Text(album.artistName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+
+    private func artistRow(_ artist: Artist) -> some View {
+        HStack(spacing: 12) {
+            if let artwork = artist.artwork {
+                ArtworkImage(artwork, width: 54, height: 54)
+                    .clipShape(Circle())
+            } else {
+                Circle()
+                    .fill(.quaternary)
+                    .frame(width: 54, height: 54)
+                    .overlay { Image(systemName: "person.fill").foregroundStyle(.secondary) }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(artist.name).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                Text(artist.genreNames?.joined(separator: " · ") ?? "艺人")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
     }
 
     private func miniPlayer(for song: Song) -> some View {
@@ -263,15 +333,17 @@ struct AppleMusicCatalogView: View {
         }
 
         do {
-            var request = MusicCatalogSearchRequest(term: term, types: [Song.self])
+            var request = MusicCatalogSearchRequest(term: term, types: [Song.self, Album.self, Artist.self])
             request.limit = 25
             let response = try await request.response()
             try Task.checkCancellation()
             guard activeSearchID == requestID else { return }
 
             songs = Array(response.songs)
-            if songs.isEmpty {
-                message = "没有找到相关歌曲，请尝试其他关键词。"
+            albums = Array(response.albums)
+            artists = Array(response.artists)
+            if songs.isEmpty && albums.isEmpty && artists.isEmpty {
+                message = "没有找到相关内容，请尝试其他关键词。"
             }
         } catch is CancellationError {
             return
@@ -332,5 +404,91 @@ struct AppleMusicCatalogView: View {
         } catch {
             message = "暂时无法切换下一首：\(error.localizedDescription)"
         }
+    }
+}
+
+
+private struct AppleMusicAlbumDetailView: View {
+    let album: Album
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                if let artwork = album.artwork {
+                    ArtworkImage(artwork, width: 240, height: 240)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .shadow(radius: 12, y: 5)
+                }
+                Text(album.title)
+                    .font(.title2.weight(.bold))
+                    .multilineTextAlignment(.center)
+                Text(album.artistName)
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+                if let date = album.releaseDate {
+                    Label(date.formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Label("\(album.trackCount) 首歌曲", systemImage: "music.note.list")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if !album.genreNames.isEmpty {
+                    Text(album.genreNames.joined(separator: " · "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if let url = album.url {
+                    Link(destination: url) {
+                        Label("在 Apple Music 中打开", systemImage: "apple.logo")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("专辑详情")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct AppleMusicArtistDetailView: View {
+    let artist: Artist
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                if let artwork = artist.artwork {
+                    ArtworkImage(artwork, width: 220, height: 220)
+                        .clipShape(Circle())
+                        .shadow(radius: 12, y: 5)
+                }
+                Text(artist.name)
+                    .font(.title2.weight(.bold))
+                    .multilineTextAlignment(.center)
+                if let genres = artist.genreNames, !genres.isEmpty {
+                    Text(genres.joined(separator: " · "))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                if let url = artist.url {
+                    Link(destination: url) {
+                        Label("在 Apple Music 中打开", systemImage: "apple.logo")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("艺人详情")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
