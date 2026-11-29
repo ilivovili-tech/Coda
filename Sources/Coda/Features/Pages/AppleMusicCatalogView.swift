@@ -541,7 +541,7 @@ private struct AppleMusicAlbumDetailView: View {
     }
 
     @ViewBuilder
-    private func trackRow(_ track: Track) -> some View {
+    private func trackRow(_ track: MusicKit.Track) -> some View {
         switch track {
         case .song(let song):
             Button {
