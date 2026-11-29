@@ -1,8 +1,7 @@
 import SwiftUI
 import MusicKit
 
-/// A self-contained Apple Music catalog search and playback screen.
-/// Playback is app-scoped and does not replace the user's Music app queue.
+/// Apple Music catalog search and app-scoped playback.
 @MainActor
 struct AppleMusicCatalogView: View {
     @Environment(\.dismiss) private var dismiss
@@ -15,6 +14,7 @@ struct AppleMusicCatalogView: View {
     @State private var isPlaying = false
     @State private var message: String?
     @State private var searchTask: Task<Void, Never>?
+    @State private var activeSearchID = UUID()
 
     private let player = ApplicationMusicPlayer.shared
 
@@ -23,14 +23,22 @@ struct AppleMusicCatalogView: View {
             VStack(spacing: 0) {
                 searchBar
                 if !isAuthorized {
-                    emptyState(title: "需要 Apple Music 授权", symbol: "apple.logo", detail: "请先在 Coda 的账号管理中连接 Apple Music。")
+                    emptyState(
+                        title: "需要 Apple Music 授权",
+                        symbol: "apple.logo",
+                        detail: "请先在 Coda 的账号管理中连接 Apple Music。"
+                    )
                 } else {
                     subscriptionNotice
                     if isSearching {
                         ProgressView("正在搜索 Apple Music…")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if songs.isEmpty {
-                        emptyState(title: "搜索 Apple Music", symbol: "magnifyingglass", detail: "输入歌曲名、歌手名或专辑名开始搜索。")
+                        emptyState(
+                            title: "搜索 Apple Music",
+                            symbol: "magnifyingglass",
+                            detail: "输入歌曲名、歌手名或专辑名开始搜索。"
+                        )
                     } else {
                         List(songs, id: \.id) { song in
                             songRow(song)
@@ -38,6 +46,7 @@ struct AppleMusicCatalogView: View {
                         .listStyle(.plain)
                     }
                 }
+
                 if let selectedSong {
                     miniPlayer(for: selectedSong)
                 }
@@ -53,6 +62,7 @@ struct AppleMusicCatalogView: View {
                 await refreshAccess()
             }
             .onDisappear {
+                activeSearchID = UUID()
                 searchTask?.cancel()
             }
             .alert("Apple Music", isPresented: Binding(
@@ -66,7 +76,22 @@ struct AppleMusicCatalogView: View {
         }
     }
 
-    private func emptyState(title: String, symbol: String, detail: String) -> some View {\n        VStack(spacing: 12) {\n            Image(systemName: symbol).font(.system(size: 38)).foregroundStyle(.secondary)\n            Text(title).font(.headline)\n            Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)\n        }\n        .frame(maxWidth: .infinity, maxHeight: .infinity)\n        .padding(28)\n    }\n\n    private var searchBar: some View {
+    private func emptyState(title: String, symbol: String, detail: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 38))
+                .foregroundStyle(.secondary)
+            Text(title).font(.headline)
+            Text(detail)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(28)
+    }
+
+    private var searchBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("搜索歌曲、歌手或专辑", text: $searchText)
@@ -74,17 +99,26 @@ struct AppleMusicCatalogView: View {
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .onSubmit { startSearch() }
+
             if !searchText.isEmpty {
                 Button {
+                    searchTask?.cancel()
+                    activeSearchID = UUID()
                     searchText = ""
                     songs = []
+                    isSearching = false
                 } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
+                .accessibilityLabel("清除搜索")
             }
+
             Button("搜索") { startSearch() }
                 .fontWeight(.semibold)
-                .disabled(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSearching)
+                .disabled(
+                    searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    || isSearching
+                )
         }
         .padding(12)
         .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 13))
@@ -96,7 +130,7 @@ struct AppleMusicCatalogView: View {
     private var subscriptionNotice: some View {
         if !canPlayCatalog {
             Label(
-                "当前 Apple Music 账户可能没有可用订阅；目录浏览是否可用取决于 Apple Music 账户权限。",
+                "当前账户可能没有 Apple Music 曲库播放权限；请检查订阅状态。",
                 systemImage: "info.circle"
             )
             .font(.caption)
@@ -119,8 +153,11 @@ struct AppleMusicCatalogView: View {
                     RoundedRectangle(cornerRadius: 7)
                         .fill(.quaternary)
                         .frame(width: 54, height: 54)
-                        .overlay(Image(systemName: "music.note").foregroundStyle(.secondary))
+                        .overlay {
+                            Image(systemName: "music.note").foregroundStyle(.secondary)
+                        }
                 }
+
                 VStack(alignment: .leading, spacing: 4) {
                     Text(song.title)
                         .font(.body.weight(.medium))
@@ -131,16 +168,21 @@ struct AppleMusicCatalogView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
+
                 Spacer(minLength: 4)
+
                 if selectedSong?.id == song.id && isPlaying {
                     Image(systemName: "waveform").foregroundStyle(.tint)
                 } else {
-                    Image(systemName: "play.circle").font(.title2).foregroundStyle(.tint)
+                    Image(systemName: "play.circle")
+                        .font(.title2)
+                        .foregroundStyle(.tint)
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("播放：\(song.title)，\(song.artistName)")
     }
 
     private func miniPlayer(for song: Song) -> some View {
@@ -149,11 +191,19 @@ struct AppleMusicCatalogView: View {
                 ArtworkImage(artwork, width: 44, height: 44)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
             }
+
             VStack(alignment: .leading, spacing: 3) {
-                Text(song.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(song.artistName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(song.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Text(song.artistName)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
+
             Spacer()
+
             Button {
                 Task { await togglePlayback() }
             } label: {
@@ -161,6 +211,8 @@ struct AppleMusicCatalogView: View {
                     .font(.title2)
                     .frame(width: 40, height: 44)
             }
+            .accessibilityLabel(isPlaying ? "暂停" : "继续播放")
+
             Button {
                 Task { await skipNext() }
             } label: {
@@ -168,6 +220,8 @@ struct AppleMusicCatalogView: View {
                     .font(.title3)
                     .frame(width: 36, height: 44)
             }
+            .disabled(songs.count < 2)
+            .accessibilityLabel("下一首")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
@@ -177,35 +231,52 @@ struct AppleMusicCatalogView: View {
     private func refreshAccess() async {
         isAuthorized = MusicAuthorization.currentStatus == .authorized
         guard isAuthorized else { return }
+
         do {
             let subscription = try await MusicSubscription.current
             canPlayCatalog = subscription.canPlayCatalogContent
         } catch {
             canPlayCatalog = false
         }
+
         isPlaying = player.state.playbackStatus == .playing
     }
 
     private func startSearch() {
         let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return }
+
         searchTask?.cancel()
-        searchTask = Task { await search(term) }
+        let requestID = UUID()
+        activeSearchID = requestID
+        searchTask = Task {
+            await search(term, requestID: requestID)
+        }
     }
 
-    private func search(_ term: String) async {
+    private func search(_ term: String, requestID: UUID) async {
         isSearching = true
-        defer { isSearching = false }
+        defer {
+            if activeSearchID == requestID {
+                isSearching = false
+            }
+        }
+
         do {
             var request = MusicCatalogSearchRequest(term: term, types: [Song.self])
             request.limit = 25
             let response = try await request.response()
             try Task.checkCancellation()
+            guard activeSearchID == requestID else { return }
+
             songs = Array(response.songs)
-            if songs.isEmpty { message = "没有找到相关歌曲，请尝试其他关键词。" }
+            if songs.isEmpty {
+                message = "没有找到相关歌曲，请尝试其他关键词。"
+            }
         } catch is CancellationError {
             return
         } catch {
+            guard activeSearchID == requestID else { return }
             message = "搜索失败：\(error.localizedDescription)"
         }
     }
@@ -215,13 +286,21 @@ struct AppleMusicCatalogView: View {
             message = "请先授权 Apple Music。"
             return
         }
+
         do {
             let subscription = try await MusicSubscription.current
             guard subscription.canPlayCatalogContent else {
-                message = "当前 Apple Music 账户没有完整曲库播放权限。请检查 Apple Music 订阅状态。"
+                canPlayCatalog = false
+                message = "当前 Apple Music 账户没有曲库播放权限，请检查订阅状态。"
                 return
             }
-            player.queue = [song]
+            canPlayCatalog = true
+
+            // Queue the selected result and all following search results so
+            // the Next control has real entries to advance to.
+            let selectedIndex = songs.firstIndex(where: { $0.id == song.id }) ?? 0
+            let queueSongs = Array(songs.dropFirst(selectedIndex))
+            player.queue = queueSongs.isEmpty ? [song] : queueSongs
             try await player.play()
             selectedSong = song
             isPlaying = true
@@ -246,6 +325,7 @@ struct AppleMusicCatalogView: View {
     }
 
     private func skipNext() async {
+        guard songs.count > 1 else { return }
         do {
             try await player.skipToNextEntry()
             isPlaying = true
