@@ -1,6 +1,10 @@
 name: CI
 
 on:
+  push:
+    branches:
+      - main
+      - fix/apple-music-queue-and-build
   pull_request:
   workflow_dispatch:
 
