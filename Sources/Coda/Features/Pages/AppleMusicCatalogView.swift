@@ -256,7 +256,34 @@ struct AppleMusicCatalogView: View {
     }
 
     private func miniPlayer(for song: Song) -> some View {
-        HStack(spacing: 12) {
+        VStack(spacing: 8) {
+            if let duration = song.duration, duration.isFinite, duration > 0 {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    VStack(spacing: 3) {
+                        Slider(
+                            value: Binding(
+                                get: {
+                                    let time = player.playbackTime
+                                    return min(max(time.isFinite ? time : 0, 0), duration)
+                                },
+                                set: { player.playbackTime = $0 }
+                            ),
+                            in: 0...duration
+                        )
+                        .tint(.accentColor)
+                        HStack {
+                            Text(timeLabel(player.playbackTime))
+                            Spacer()
+                            Text("-" + timeLabel(max(duration - (player.playbackTime.isFinite ? player.playbackTime : 0), 0)))
+                        }
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 14)
+            }
+
+            HStack(spacing: 12) {
             if let artwork = song.artwork {
                 ArtworkImage(artwork, width: 44, height: 44)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -293,9 +320,17 @@ struct AppleMusicCatalogView: View {
             .disabled(songs.count < 2)
             .accessibilityLabel("下一首")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+        }
         .background(.ultraThinMaterial)
+    }
+
+    private func timeLabel(_ time: TimeInterval) -> String {
+        guard time.isFinite, time >= 0 else { return "0:00" }
+        let totalSeconds = Int(time)
+        return String(format: "%d:%02d", totalSeconds / 60, totalSeconds % 60)
     }
 
     private func refreshAccess() async {
