@@ -82,9 +82,11 @@ struct AppleMusicCatalogView: View {
                 }
             }
             .navigationTitle("Apple Music")
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItem(placement: .automatic) {
                     Button("完成") { dismiss() }
                 }
             }
@@ -125,9 +127,13 @@ struct AppleMusicCatalogView: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("搜索歌曲、歌手或专辑", text: $searchText)
+                #if os(iOS)
                 .textInputAutocapitalization(.never)
+                #endif
                 .autocorrectionDisabled()
+                #if os(iOS)
                 .submitLabel(.search)
+                #endif
                 .onSubmit { startSearch() }
 
             if !searchText.isEmpty {
@@ -446,7 +452,7 @@ struct AppleMusicCatalogView: View {
 private struct AppleMusicAlbumDetailView: View {
     let album: Album
 
-    @State private var tracks: [Track] = []
+    @State private var tracks: [MusicKit.Track] = []
     @State private var isLoadingTracks = false
     @State private var errorMessage: String?
     @State private var isPlayingAlbum = false
@@ -518,9 +524,11 @@ private struct AppleMusicAlbumDetailView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
         .navigationTitle("专辑详情")
-        .navigationBarTitleDisplayMode(.inline)
+        #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
         .task { await loadTracks() }
         .alert("Apple Music", isPresented: Binding(
             get: { errorMessage != nil },
@@ -764,9 +772,11 @@ private struct AppleMusicArtistDetailView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
         .navigationTitle("艺人详情")
-        .navigationBarTitleDisplayMode(.inline)
+        #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
         .task { await loadArtistContent() }
         .alert("Apple Music", isPresented: Binding(
             get: { errorMessage != nil },
