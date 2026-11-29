@@ -41,6 +41,7 @@ struct MusicAccountsSection: View {
             }
             .modifier(AccountActionStyle(isMenu: true))
             .disabled(manager.isSwitching)
+            AppleMusicLoginRow()
             Button {
                 do {
                     Platform.copyToPasteboard(string: try manager.exportLoginData())
